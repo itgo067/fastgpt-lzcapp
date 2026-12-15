@@ -230,8 +230,8 @@ services:
       timeout: 5s
       retries: 20
   fastgpt-app:
-    # upstream: ghcr.io/itgo067/fastgpt:4.17.6
-    image: registry.lazycat.cloud/u34886459/itgo067/fastgpt:16f6cc0193e10960
+    # upstream: ghcr.io/itgo067/fastgpt:4.18.2
+    image: registry.lazycat.cloud/u34886459/itgo067/fastgpt:eae1a5677e967a5e
     depends_on:
       - fastgpt-mongo
       - fastgpt-vector
