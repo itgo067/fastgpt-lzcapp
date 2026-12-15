@@ -100,7 +100,7 @@ services:
       timeout: 20s
       retries: 5
   fastgpt-code-sandbox:
-    image: registry.lazycat.cloud/u34886459/fastgpt/fastgpt-code-sandbox:48f9768e7ad46ed1
+    image: registry.lazycat.cloud/u34886459/labring/fastgpt-code-sandbox:8d87873cab5accc4
     environment:
       TZ: Asia/Shanghai
       NO_PROXY: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
@@ -136,7 +136,7 @@ services:
       timeout: 20s
       retries: 5
   fastgpt-plugin:
-    image: registry.lazycat.cloud/u34886459/fastgpt/fastgpt-plugin:aebd168c50d24881
+    image: registry.lazycat.cloud/u34886459/labring/fastgpt-plugin:763e816ec19e66eb
     depends_on:
       - fastgpt-mongo
       - fastgpt-minio
@@ -146,7 +146,8 @@ services:
       NO_PROXY: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
       no_proxy: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
       MONGODB_URI: 'mongodb://myusername:{{ stable_secret "mongo_root_password" | substr 0 24 }}@fastgpt-mongo:27017/fastgpt-plugin?authSource=admin'
-      DB_MAX_LINK: "100"
+      MONGO_MAX_LINK: "100"
+      FASTGPT_BASE_URL: http://fastgpt-app:3000
       SYNC_INDEX: "true"
       REDIS_URL: 'redis://default:{{ stable_secret "redis_password" | substr 0 24 }}@fastgpt-redis:6379'
       STORAGE_VENDOR: minio
@@ -207,7 +208,7 @@ services:
       timeout: 5s
       retries: 20
   fastgpt-aiproxy:
-    image: registry.lazycat.cloud/u34886459/labring/aiproxy:141049ae6950413e
+    image: registry.lazycat.cloud/u34886459/labring/aiproxy:abe9025a26713e72
     depends_on:
       - fastgpt-aiproxy-pg
     environment:

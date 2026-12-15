@@ -59,9 +59,9 @@ sync_and_replace "registry.cn-hangzhou.aliyuncs.com/fastgpt/pgvector:0.8.0-pg15"
 sync_and_replace "registry.cn-hangzhou.aliyuncs.com/fastgpt/mongo:5.0.32"
 sync_and_replace "registry.cn-hangzhou.aliyuncs.com/fastgpt/redis:7.2-alpine"
 sync_and_replace "registry.cn-hangzhou.aliyuncs.com/fastgpt/minio:RELEASE.2025-09-07T16-13-09Z"
-sync_and_replace "registry.cn-hangzhou.aliyuncs.com/fastgpt/fastgpt-code-sandbox:v5.0.0"
-sync_and_replace "registry.cn-hangzhou.aliyuncs.com/fastgpt/fastgpt-plugin:v1.2.0"
-sync_and_replace "registry.cn-hangzhou.aliyuncs.com/labring/aiproxy:v0.7.7"
+sync_and_replace "registry.cn-hangzhou.aliyuncs.com/fastgpt/fastgpt-code-sandbox:v5.0.2"
+sync_and_replace "registry.cn-hangzhou.aliyuncs.com/fastgpt/fastgpt-plugin:v1.3.0"
+sync_and_replace "registry.cn-hangzhou.aliyuncs.com/labring/aiproxy:v0.8.1"
 # 主应用使用本地构建镜像（见 sync-release-images.sh），不在此处同步官方 fastgpt 镜像。
 
 log "updated ${MANIFEST_FILE}"
