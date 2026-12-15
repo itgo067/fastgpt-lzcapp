@@ -1,0 +1,30 @@
+name: LazyCat LPK
+
+on:
+  schedule:
+    # 每周三 06:33 UTC 检查镜像新版本（当前默认只做 check；跑稳后把默认值改成 auto）
+    - cron: '33 6 * * 3'
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'check / build / publish-official / auto'
+        required: false
+        default: 'check'
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  lazycat:
+    uses: ca-x/lazycat-github-action/.github/workflows/lazycat.yml@v1
+    with:
+      config: .github/lazycat-action.yml
+      keep-alive: false
+      operation: ${{ inputs.operation || 'check' }}
+    secrets:
+      LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}

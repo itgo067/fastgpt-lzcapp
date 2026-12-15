@@ -1,0 +1,24 @@
+package: cloud.lazycat.app.fastgpt
+version: 4.17.6
+name: FastGPT
+description: AI Agent 构建平台，提供知识库、模型聚合、可视化工作流和插件工具能力。
+author: Sealos / Labring
+license: Apache-2.0 with additional terms
+homepage: https://github.com/labring/FastGPT
+min_os_version: 1.5.0
+unsupported_platforms:
+  - ios
+  - android
+  - tvos
+permissions:
+  required:
+    - net.internet
+  optional:
+    - net.lan
+locales:
+  zh-CN:
+    name: FastGPT
+    description: AI Agent 构建平台，提供知识库、模型聚合、可视化工作流和插件工具能力。
+  en-US:
+    name: FastGPT
+    description: AI Agent building platform with knowledge base, model routing, visual workflows, and plugin tools.

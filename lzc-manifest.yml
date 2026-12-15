@@ -1,0 +1,373 @@
+application:
+  subdomain: fastgpt
+  oidc_redirect_path: /api/support/user/account/lazycat/oidc/callback
+  upstreams:
+    - location: /
+      domain_prefix: minio
+      backend: http://fastgpt-minio:9000
+      disable_trim_location: true
+    - location: /
+      backend: http://fastgpt-app:3000
+      disable_trim_location: true
+  injects:
+    - id: fastgpt-default-zh-cn
+      on: request
+      when:
+        - "/*"
+      do: |
+        const cookie = ctx.headers.get("Cookie") || "";
+        if (!/(^|;\s*)NEXT_LOCALE=/.test(cookie)) {
+          ctx.headers.set("Cookie", cookie ? cookie + "; NEXT_LOCALE=zh-CN" : "NEXT_LOCALE=zh-CN");
+        }
+
+services:
+  fastgpt-vector:
+    image: registry.lazycat.cloud/u34886459/fastgpt/pgvector:c49f426eb2ae2f64
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_USER: username
+      POSTGRES_PASSWORD: '{{ stable_secret "vector_postgres_password" | substr 0 24 }}'
+      POSTGRES_DB: postgres
+    binds:
+      - /lzcapp/var/pgvector:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD
+        - pg_isready
+        - -U
+        - username
+        - -d
+        - postgres
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fastgpt-mongo:
+    image: registry.lazycat.cloud/u34886459/fastgpt/mongo:b5466f24fb750601
+    command: bash /lzcapp/pkg/content/mongo-replica-entrypoint.sh
+    environment:
+      TZ: Asia/Shanghai
+      MONGO_INITDB_ROOT_USERNAME: myusername
+      MONGO_INITDB_ROOT_PASSWORD: '{{ stable_secret "mongo_root_password" | substr 0 24 }}'
+    binds:
+      - /lzcapp/var/mongo:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongo
+        - -u
+        - myusername
+        - -p
+        - '{{ stable_secret "mongo_root_password" | substr 0 24 }}'
+        - --authenticationDatabase
+        - admin
+        - --eval
+        - "db.adminCommand('ping')"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  fastgpt-redis:
+    image: registry.lazycat.cloud/u34886459/fastgpt/redis:c91d0c5bf4723123
+    command: redis-server --requirepass '{{ stable_secret "redis_password" | substr 0 24 }}' --loglevel warning --maxclients 10000 --appendonly yes --save 60 10 --maxmemory 4gb --maxmemory-policy noeviction
+    binds:
+      - /lzcapp/var/redis:/data
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - -a
+        - '{{ stable_secret "redis_password" | substr 0 24 }}'
+        - ping
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  fastgpt-minio:
+    image: registry.lazycat.cloud/u34886459/fastgpt/minio:f5c2b60869d75b91
+    command: server /data --console-address ":9001"
+    environment:
+      TZ: Asia/Shanghai
+      MINIO_ROOT_USER: fastgpt
+      MINIO_ROOT_PASSWORD: '{{ stable_secret "minio_root_password" | substr 0 32 }}'
+    binds:
+      - /lzcapp/var/minio:/data
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -f
+        - http://127.0.0.1:9000/minio/health/live
+      interval: 30s
+      timeout: 20s
+      retries: 5
+
+  fastgpt-code-sandbox:
+    image: registry.lazycat.cloud/u34886459/fastgpt/fastgpt-code-sandbox:48f9768e7ad46ed1
+    environment:
+      TZ: Asia/Shanghai
+      NO_PROXY: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
+      no_proxy: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
+      LOG_ENABLE_CONSOLE: "true"
+      LOG_CONSOLE_LEVEL: debug
+      LOG_ENABLE_OTEL: "false"
+      LOG_OTEL_LEVEL: info
+      LOG_OTEL_URL: http://localhost:4318/v1/logs
+      LOG_OTEL_SERVICE_NAME: fastgpt-code-sandbox
+      SANDBOX_TOKEN: '{{ stable_secret "code_sandbox_token" }}'
+      SANDBOX_API_MAX_BODY_MB: "8"
+      SANDBOX_MAX_TIMEOUT: "60000"
+      SANDBOX_MAX_MEMORY_MB: "256"
+      SANDBOX_MAX_OUTPUT_MB: "10"
+      SANDBOX_POOL_SIZE: "20"
+      SANDBOX_DISABLE_SECCOMP: "false"
+      SANDBOX_QUEUE_ID_CONCURRENCY: ""
+      CHECK_INTERNAL_IP: "true"
+      SANDBOX_REQUEST_MAX_COUNT: "30"
+      SANDBOX_REQUEST_TIMEOUT: "60000"
+      SANDBOX_REQUEST_MAX_RESPONSE_MB: "10"
+      SANDBOX_REQUEST_MAX_BODY_MB: "5"
+      SANDBOX_JS_ALLOWED_MODULES: lodash,dayjs,moment,uuid,crypto-js,qs,url,querystring
+      SANDBOX_PYTHON_ALLOWED_MODULES: math,cmath,decimal,fractions,random,statistics,collections,array,heapq,bisect,queue,copy,itertools,functools,operator,string,re,difflib,textwrap,unicodedata,codecs,datetime,time,calendar,_strptime,json,csv,base64,binascii,struct,hashlib,hmac,secrets,uuid,typing,abc,enum,dataclasses,contextlib,pprint,weakref,numpy,pandas,matplotlib
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((res) => { if (!res.ok) throw new Error(String(res.status)); })"
+      interval: 30s
+      timeout: 20s
+      retries: 5
+
+  fastgpt-plugin:
+    image: registry.lazycat.cloud/u34886459/fastgpt/fastgpt-plugin:aebd168c50d24881
+    depends_on:
+      - fastgpt-mongo
+      - fastgpt-minio
+      - fastgpt-redis
+    environment:
+      TZ: Asia/Shanghai
+      NO_PROXY: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
+      no_proxy: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
+      MONGODB_URI: 'mongodb://myusername:{{ stable_secret "mongo_root_password" | substr 0 24 }}@fastgpt-mongo:27017/fastgpt-plugin?authSource=admin'
+      DB_MAX_LINK: "100"
+      SYNC_INDEX: "true"
+      REDIS_URL: 'redis://default:{{ stable_secret "redis_password" | substr 0 24 }}@fastgpt-redis:6379'
+      STORAGE_VENDOR: minio
+      STORAGE_REGION: us-east-1
+      STORAGE_ACCESS_KEY_ID: fastgpt
+      STORAGE_SECRET_ACCESS_KEY: '{{ stable_secret "minio_root_password" | substr 0 32 }}'
+      STORAGE_PUBLIC_BUCKET: fastgpt-public
+      STORAGE_PRIVATE_BUCKET: fastgpt-private
+      STORAGE_S3_ENDPOINT: http://fastgpt-minio:9000
+      STORAGE_S3_FORCE_PATH_STYLE: "true"
+      STORAGE_S3_MAX_RETRIES: "3"
+      LOG_ENABLE_CONSOLE: "true"
+      LOG_CONSOLE_LEVEL: debug
+      LOG_ENABLE_OTEL: "false"
+      LOG_OTEL_LEVEL: info
+      LOG_OTEL_URL: http://localhost:4318/v1/logs
+      LOG_OTEL_SERVICE_NAME: fastgpt-plugin
+      METRICS_ENABLE_OTEL: "false"
+      METRICS_OTEL_SERVICE_NAME: fastgpt-plugin
+      METRICS_OTEL_URL: http://localhost:4318/v1/metrics
+      METRICS_EXPORT_INTERVAL_MS: "30000"
+      METRICS_EXPORT_TIMEOUT_MS: "10000"
+      METRICS_INCLUDE_PLUGIN_VERSION: "true"
+      METRICS_INCLUDE_PLUGIN_ETAG: "false"
+      METRICS_INCLUDE_HOSTNAME: "true"
+      SERVICE_INSTANCE_ID: ""
+      DEPLOYMENT_ENVIRONMENT: ""
+      AUTH_TOKEN: '{{ stable_secret "plugin_auth_token" }}'
+      SERVICE_REQUEST_MAX_CONTENT_LENGTH: "10"
+      MAX_API_SIZE: "10"
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -f
+        - http://127.0.0.1:3000/health
+      interval: 30s
+      timeout: 20s
+      retries: 5
+
+  fastgpt-aiproxy-pg:
+    image: registry.lazycat.cloud/u34886459/fastgpt/pgvector:c49f426eb2ae2f64
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_USER: postgres
+      POSTGRES_DB: aiproxy
+      POSTGRES_PASSWORD: '{{ stable_secret "aiproxy_postgres_password" | substr 0 24 }}'
+    binds:
+      - /lzcapp/var/aiproxy-pg:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD
+        - pg_isready
+        - -U
+        - postgres
+        - -d
+        - aiproxy
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fastgpt-aiproxy:
+    image: registry.lazycat.cloud/u34886459/labring/aiproxy:141049ae6950413e
+    depends_on:
+      - fastgpt-aiproxy-pg
+    environment:
+      TZ: Asia/Shanghai
+      ADMIN_KEY: '{{ stable_secret "aiproxy_token" }}'
+      LOG_DETAIL_STORAGE_HOURS: "1"
+      SQL_DSN: 'postgres://postgres:{{ stable_secret "aiproxy_postgres_password" | substr 0 24 }}@fastgpt-aiproxy-pg:5432/aiproxy'
+      RETRY_TIMES: "3"
+      BILLING_ENABLED: "false"
+      DISABLE_MODEL_CONFIG: "true"
+      ENABLE_ADMIN_BYPASS_CHANNEL_MODEL_CHECK: "true"
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -f
+        - http://127.0.0.1:3000/api/status
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fastgpt-app:
+    image: registry.lazycat.cloud/u34886459/mint13/fastgpt-fastgpt-app:1d64f2ff1a1f1c11
+    depends_on:
+      - fastgpt-mongo
+      - fastgpt-vector
+      - fastgpt-redis
+      - fastgpt-minio
+      - fastgpt-code-sandbox
+      - fastgpt-plugin
+      - fastgpt-aiproxy
+    setup_script: |
+      # 建桶与公共桶策略由主应用启动时的 initS3Buckets() 完成（S3PublicBucket/S3PrivateBucket
+      # 构造函数内部会调 ensureBucket/ensurePublicBucketPolicy，且不重试），
+      # 因此这里只负责等 MinIO 就绪，避免应用先于 MinIO 启动导致建桶失败。
+      until curl -fsS http://fastgpt-minio:9000/minio/health/ready >/dev/null; do
+        echo "Waiting for MinIO to become ready..."
+        sleep 2
+      done
+    environment:
+      TZ: Asia/Shanghai
+      HOSTNAME: 0.0.0.0
+      FE_DOMAIN: "https://{{ .S.AppDomain }}"
+      FILE_DOMAIN: "https://{{ .S.AppDomain }}"
+      LAZYCAT_AUTH_OIDC_CLIENT_ID: "${LAZYCAT_AUTH_OIDC_CLIENT_ID}"
+      LAZYCAT_AUTH_OIDC_CLIENT_SECRET: "${LAZYCAT_AUTH_OIDC_CLIENT_SECRET}"
+      LAZYCAT_AUTH_OIDC_AUTH_URI: "${LAZYCAT_AUTH_OIDC_AUTH_URI}"
+      LAZYCAT_AUTH_OIDC_TOKEN_URI: "${LAZYCAT_AUTH_OIDC_TOKEN_URI}"
+      LAZYCAT_AUTH_OIDC_USERINFO_URI: "${LAZYCAT_AUTH_OIDC_USERINFO_URI}"
+      SYSTEM_NAME: FastGPT
+      SYSTEM_DESCRIPTION: ""
+      SYSTEM_FAVICON: ""
+      MARKETPLACE_URL: https://v3.marketplace.fastgpt.cn
+      MONGODB_URI: 'mongodb://myusername:{{ stable_secret "mongo_root_password" | substr 0 24 }}@fastgpt-mongo:27017/fastgpt?authSource=admin'
+      DB_MAX_LINK: "20"
+      REDIS_URL: 'redis://default:{{ stable_secret "redis_password" | substr 0 24 }}@fastgpt-redis:6379'
+      PG_URL: 'postgresql://username:{{ stable_secret "vector_postgres_password" | substr 0 24 }}@fastgpt-vector:5432/postgres'
+      STORAGE_VENDOR: minio
+      STORAGE_REGION: us-east-1
+      STORAGE_ACCESS_KEY_ID: fastgpt
+      STORAGE_SECRET_ACCESS_KEY: '{{ stable_secret "minio_root_password" | substr 0 32 }}'
+      STORAGE_PUBLIC_BUCKET: fastgpt-public
+      STORAGE_PRIVATE_BUCKET: fastgpt-private
+      STORAGE_S3_ENDPOINT: http://fastgpt-minio:9000
+      STORAGE_S3_FORCE_PATH_STYLE: "true"
+      STORAGE_S3_MAX_RETRIES: "3"
+      ROOT_KEY: '{{ stable_secret "fastgpt_root_key" }}'
+      SYNC_INDEX: "true"
+      FILE_TOKEN_KEY: '{{ stable_secret "fastgpt_file_token_key" }}'
+      AES256_SECRET_KEY: '{{ stable_secret "fastgpt_aes256_secret_key" | substr 0 32 }}'
+      INVOKE_TOKEN_SECRET: '{{ stable_secret "fastgpt_invoke_token_secret" | substr 0 32 }}'
+      MULTIPLE_DATA_TO_BASE64: "true"
+      USE_IP_LIMIT: "false"
+      CHECK_INTERNAL_IP: "false"
+      TRUSTED_PROXY_ENABLE: "false"
+      NO_PROXY: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
+      no_proxy: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
+      PLUGIN_BASE_URL: http://fastgpt-plugin:3000
+      PLUGIN_TOKEN: '{{ stable_secret "plugin_auth_token" }}'
+      CODE_SANDBOX_URL: http://fastgpt-code-sandbox:3000
+      CODE_SANDBOX_TOKEN: '{{ stable_secret "code_sandbox_token" }}'
+      AIPROXY_API_ENDPOINT: http://fastgpt-aiproxy:3000
+      AIPROXY_API_TOKEN: '{{ stable_secret "aiproxy_token" }}'
+      CSRF_ENABLED: "true"
+      AGENT_ENGINE: fastAgent
+      AGENT_SANDBOX_PROVIDER: ""
+      AGENT_SANDBOX_PROXY_SECRET: '{{ stable_secret "agent_sandbox_proxy_secret" | substr 0 32 }}'
+      AGENT_SANDBOX_PROXY_URL: ""
+      AGENT_SANDBOX_PREVIEW_PROXY_URL: ""
+      AGENT_SANDBOX_SEALOS_BASEURL: ""
+      AGENT_SANDBOX_SEALOS_TOKEN: ""
+      AGENT_SANDBOX_SEALOS_WORK_DIRECTORY: /home/devbox/workspace
+      AGENT_SANDBOX_SEALOS_IMAGE: ""
+      AGENT_SANDBOX_OPENSANDBOX_BASEURL: ""
+      AGENT_SANDBOX_OPENSANDBOX_API_KEY: ""
+      AGENT_SANDBOX_OPENSANDBOX_RUNTIME: docker
+      AGENT_SANDBOX_OPENSANDBOX_IMAGE: ""
+      AGENT_SANDBOX_OPENSANDBOX_USE_SERVER_PROXY: "true"
+      AGENT_SANDBOX_OPENSANDBOX_VOLUME_MANAGER_URL: ""
+      AGENT_SANDBOX_OPENSANDBOX_VOLUME_MANAGER_TOKEN: ""
+      AGENT_SANDBOX_OPENSANDBOX_VOLUME_NAME_PREFIX: fastgpt-session
+      AGENT_SANDBOX_CPU_COUNT: "1"
+      AGENT_SANDBOX_MEMORY_MIB: "2048"
+      AGENT_SANDBOX_CPU_OVERCOMMIT_FACTOR: "1"
+      AGENT_SANDBOX_MEMORY_OVERCOMMIT_FACTOR: "1"
+      AGENT_SANDBOX_STORAGE_SIZE_GI: "1"
+      AGENT_SANDBOX_MAX: "100"
+      AGENT_SANDBOX_SUSPEND_MINUTES: "60"
+      AGENT_SANDBOX_ARCHIVE_INACTIVE_DAYS: "7"
+      AGENT_SANDBOX_ENTRYPOINT_TIMEOUT_SECONDS: "30"
+      AGENT_SANDBOX_WS_MAX_MESSAGE_BYTES: "67108864"
+      AGENT_SANDBOX_WS_MAX_FRAME_BYTES: "16777216"
+      AGENT_SANDBOX_NPM_REGISTRY: ""
+      AGENT_SANDBOX_PYPI_INDEX_URL: ""
+      AGENT_SANDBOX_FREE_TIP: "false"
+      AUXILIARY_GENERATION_SHOW_RUN_DETAIL: "false"
+      OPENAPI_KEY_MAX_COUNT: "100"
+      DATASET_PARSE_MAX_PROCESS: "10"
+      VECTOR_MAX_PROCESS: "10"
+      QA_MAX_PROCESS: "10"
+      VLM_MAX_PROCESS: "10"
+      HNSW_EF_SEARCH: "100"
+      HNSW_MAX_SCAN_TUPLES: "100000"
+      MAX_FOLDER_DEPTH: "4"
+      APP_FOLDER_MAX_AMOUNT: "1000"
+      DATASET_FOLDER_MAX_AMOUNT: "1000"
+      UPLOAD_FILE_MAX_SIZE: "1000"
+      UPLOAD_FILE_MAX_AMOUNT: "1000"
+      SERVICE_REQUEST_MAX_CONTENT_LENGTH: "10"
+      LLM_REQUEST_TRACKING_RETENTION_HOURS: "6"
+      MAX_HTML_TRANSFORM_CHARS: "1000000"
+      SYSTEM_MAX_STRING_LENGTH_M: "100"
+      CHAT_MAX_QPM: "5000"
+      LOG_ENABLE_CONSOLE: "true"
+      LOG_CONSOLE_LEVEL: debug
+      LOG_ENABLE_OTEL: "false"
+      LOG_OTEL_LEVEL: info
+      LOG_OTEL_URL: http://localhost:4318/v1/logs
+      LOG_OTEL_SERVICE_NAME: fastgpt-client
+      METRICS_ENABLE_OTEL: "false"
+      METRICS_OTEL_URL: http://localhost:4318/v1/metrics
+      METRICS_OTEL_SERVICE_NAME: fastgpt-client
+      TRACING_ENABLE_OTEL: "false"
+      TRACING_OTEL_URL: http://localhost:4318/v1/traces
+      TRACING_OTEL_SERVICE_NAME: fastgpt-client
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -f
+        - http://127.0.0.1:3000/login
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s

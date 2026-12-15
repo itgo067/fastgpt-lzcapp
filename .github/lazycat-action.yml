@@ -1,0 +1,39 @@
+version: 1
+
+project:
+  root: .
+  build_config: lzc-build.yml
+  package_file: package.yml
+  output: dist/fastgpt.lpk
+  target_arch: amd64
+
+update:
+  strategy: publish
+  allow_downgrade: false
+  # 版本来源：fork 的 CI 推到 ghcr 的主应用镜像 tag（4.17.6 → 4.17.6）
+  version_source:
+    type: image
+    image: fastgpt-app
+
+build:
+  run_buildscript: false
+
+images:
+  - id: fastgpt-app
+    target: service
+    service: fastgpt-app
+    source: ghcr.io/itgo067/fastgpt
+    channel: stable
+    # fork 的 CI 推的是不带 v 前缀的 semver tag（4.17.6 / latest），latest 不会被匹配
+    tag_regex: '^\d+\.\d+\.\d+$'
+    delivery:
+      mode: lazycat
+  # 其余 7 个官方依赖镜像（pgvector/mongo/redis/minio/code-sandbox/plugin/aiproxy）
+  # 已固定在 lzc-manifest.yml 的 registry.lazycat.cloud 摘要地址中，不参与版本比对；
+  # 上游 deploy/version/main/args.json 变更时需人工用 scripts/sync-official-images.sh 同步。
+
+stores:
+  official:
+    enabled: true
+    create_if_missing: true
+    skip_if_version_exists: true
