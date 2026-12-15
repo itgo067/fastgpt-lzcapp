@@ -19,7 +19,6 @@ application:
         if (!/(^|;\s*)NEXT_LOCALE=/.test(cookie)) {
           ctx.headers.set("Cookie", cookie ? cookie + "; NEXT_LOCALE=zh-CN" : "NEXT_LOCALE=zh-CN");
         }
-
 services:
   fastgpt-vector:
     image: registry.lazycat.cloud/u34886459/fastgpt/pgvector:c49f426eb2ae2f64
@@ -41,7 +40,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-
   fastgpt-mongo:
     image: registry.lazycat.cloud/u34886459/fastgpt/mongo:b5466f24fb750601
     command: bash /lzcapp/pkg/content/mongo-replica-entrypoint.sh
@@ -67,7 +65,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
-
   fastgpt-redis:
     image: registry.lazycat.cloud/u34886459/fastgpt/redis:c91d0c5bf4723123
     command: redis-server --requirepass '{{ stable_secret "redis_password" | substr 0 24 }}' --loglevel warning --maxclients 10000 --appendonly yes --save 60 10 --maxmemory 4gb --maxmemory-policy noeviction
@@ -84,7 +81,6 @@ services:
       timeout: 3s
       retries: 5
       start_period: 30s
-
   fastgpt-minio:
     image: registry.lazycat.cloud/u34886459/fastgpt/minio:f5c2b60869d75b91
     command: server /data --console-address ":9001"
@@ -103,7 +99,6 @@ services:
       interval: 30s
       timeout: 20s
       retries: 5
-
   fastgpt-code-sandbox:
     image: registry.lazycat.cloud/u34886459/fastgpt/fastgpt-code-sandbox:48f9768e7ad46ed1
     environment:
@@ -140,7 +135,6 @@ services:
       interval: 30s
       timeout: 20s
       retries: 5
-
   fastgpt-plugin:
     image: registry.lazycat.cloud/u34886459/fastgpt/fastgpt-plugin:aebd168c50d24881
     depends_on:
@@ -192,7 +186,6 @@ services:
       interval: 30s
       timeout: 20s
       retries: 5
-
   fastgpt-aiproxy-pg:
     image: registry.lazycat.cloud/u34886459/fastgpt/pgvector:c49f426eb2ae2f64
     environment:
@@ -213,7 +206,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-
   fastgpt-aiproxy:
     image: registry.lazycat.cloud/u34886459/labring/aiproxy:141049ae6950413e
     depends_on:
@@ -236,9 +228,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-
   fastgpt-app:
-    image: registry.lazycat.cloud/u34886459/mint13/fastgpt-fastgpt-app:1d64f2ff1a1f1c11
+    # upstream: ghcr.io/itgo067/fastgpt:4.17.6
+    image: registry.lazycat.cloud/u34886459/itgo067/fastgpt:16f6cc0193e10960
     depends_on:
       - fastgpt-mongo
       - fastgpt-vector
