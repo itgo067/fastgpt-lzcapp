@@ -33,14 +33,14 @@ fork CI 构建镜像 → ghcr.io/itgo067/fastgpt:4.17.7
 
 触发方式：
 
-- **定时**：每周三 06:33 UTC 自动检查 ghcr 是否有新 semver tag
 - **手动**：`gh workflow run lazycat.yml -R itgo067/fastgpt-lzcapp -f operation=publish-official`
+- **手动检查/构建**：`gh workflow run lazycat.yml -R itgo067/fastgpt-lzcapp -f operation=check`（镜像版本源流水线，会复制镜像、更新 manifest、提交并发布）
 - **tag**：在本仓推 `v*` tag 也会触发
+- **定时**：当前已注释；手动 `publish-official` 跑通后，取消注释 `schedule` 并把默认 `operation` 改成 `auto`
 
 当前状态（初次迁移）：
 
-- `lazycat.yml` 的 `operation` 默认值仍为 `check`（只检查不发布），跑稳后改成 `auto` 即可开启自动提审
-- 首次发布用 `publish-official` 前，确认本仓已配置 `LZC_API_TOKEN` Secret（开发者中心 PAT，官方店发布必需）
+- 4.17.6 已完整走通：fork 构建 ghcr 镜像 → Action 复制到懒猫仓并更新 manifest（`# upstream: ghcr.io/itgo067/fastgpt:4.17.6`）→ 构建 LPK + GitHub Release。商店发布因 4.17.6 已在线被 `skip_if_version_exists` 正常跳过
 - 上游 `deploy/version/main/args.json` 里的依赖镜像 tag 变化时，fork 的自动跟版会开 issue；需人工本地执行 `scripts/sync-official-images.sh` 并更新 manifest 后重新验证
 
 ## 必需 Secret
