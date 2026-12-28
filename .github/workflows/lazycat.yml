@@ -1,10 +1,9 @@
 name: LazyCat LPK
 
 on:
-  # 初次迁移阶段先不启用定时自动发布：手动跑通 publish-official 后再取消注释并启用 auto。
-  # schedule:
-  #   # 每周三 06:33 UTC 检查镜像新版本
-  #   - cron: '33 6 * * 3'
+  schedule:
+    # 每周三 06:33 UTC 检查镜像新版本
+    - cron: '33 6 * * 3'
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -12,7 +11,7 @@ on:
       operation:
         description: 'check / build / publish-official / auto'
         required: false
-        default: 'check'
+        default: 'auto'
         type: string
 
 permissions:
@@ -26,6 +25,6 @@ jobs:
     with:
       config: .github/lazycat-action.yml
       keep-alive: false
-      operation: ${{ inputs.operation || 'check' }}
+      operation: ${{ inputs.operation || 'auto' }}
     secrets:
       LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
