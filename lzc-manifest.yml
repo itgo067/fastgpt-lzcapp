@@ -100,7 +100,9 @@ services:
       timeout: 20s
       retries: 5
   fastgpt-code-sandbox:
-    image: registry.lazycat.cloud/u34886459/labring/fastgpt-code-sandbox:8d87873cab5accc4
+    # lazycat-fix: 基于 4.18.4 源码修复旧容器 runtime clone3 EPERM 与 Go pthread_create 崩溃
+    # upstream: ghcr.io/itgo067/fastgpt-code-sandbox:v5.0.2-lzc1
+    image: registry.lazycat.cloud/u34886459/itgo067/fastgpt-code-sandbox:33d283b73b7d0c0e
     environment:
       TZ: Asia/Shanghai
       NO_PROXY: localhost,127.0.0.1,::1,fastgpt-app,fastgpt-plugin,fastgpt-code-sandbox,fastgpt-aiproxy,fastgpt-aiproxy-pg,fastgpt-minio,fastgpt-mongo,fastgpt-redis,fastgpt-vector
