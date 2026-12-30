@@ -1,0 +1,78 @@
+name: Copy image once
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Source image reference
+        required: true
+        default: ghcr.io/itgo067/fastgpt-code-sandbox:v5.0.2-lzc1
+      platform:
+        description: Target platform
+        required: true
+        default: amd64
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy image to LazyCat registry
+        env:
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          IMAGE: ${{ inputs.image }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.parse
+          import urllib.request
+
+          token = os.environ["LZC_API_TOKEN"]
+          image = os.environ["IMAGE"]
+          platform = os.environ["PLATFORM"]
+          base = "https://appstore.api.lazycat.cloud/sdk/v3/developer/app/docker/image/push/v3"
+
+          def query(**params):
+              return urllib.parse.urlencode(params)
+
+          def get(path, **params):
+              url = f"{base}/{path}"
+              if params:
+                  url += "?" + query(**params)
+              req = urllib.request.Request(url, headers={"X-API-Token": token})
+              with urllib.request.urlopen(req, timeout=120) as resp:
+                  raw = resp.read()
+              if not raw:
+                  return None
+              payload = json.loads(raw)
+              if isinstance(payload, dict) and "errorCode" in payload:
+                  if payload["errorCode"] != 0:
+                      raise RuntimeError(payload.get("msg") or payload)
+                  return payload.get("data")
+              return payload
+
+          get("copy", image=image, platform=platform)
+          result_image = ""
+          for _ in range(300):
+              progress = get("progress", image=image, platform=platform) or {}
+              if progress.get("finished"):
+                  if progress.get("errmsg"):
+                      raise RuntimeError(progress["errmsg"])
+                  result_image = str(progress.get("lzc_image") or "")
+                  break
+              time.sleep(2)
+          else:
+              raise TimeoutError("image copy progress timed out")
+          if not result_image:
+              images = get("myimages") or []
+              for item in images:
+                  if item.get("source_image") == image and not item.get("errmsg") and str(item.get("lzc_image") or "").startswith("registry.lazycat.cloud/"):
+                      result_image = item["lzc_image"]
+                      break
+          if not result_image:
+              raise RuntimeError("copy finished without lzc_image")
+          print(f"LZC_IMAGE={result_image}")
+          PY
