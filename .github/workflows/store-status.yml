@@ -1,0 +1,55 @@
+name: Query LazyCat store status
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        required: true
+        default: cloud.lazycat.app.fastgpt
+
+jobs:
+  query:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query developer status with PAT
+        env:
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          PKG: ${{ inputs.package }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          token = os.environ["LZC_API_TOKEN"]
+          pkg = os.environ["PKG"]
+          base = "https://appstore.api.lazycat.cloud/sdk/v3/developer"
+
+          def get(path):
+              req = urllib.request.Request(base + path, headers={"X-API-Token": token})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as resp:
+                      body = resp.read().decode("utf-8", errors="replace")
+                      return resp.status, body
+              except urllib.error.HTTPError as exc:
+                  return exc.code, exc.read().decode("utf-8", errors="replace")
+
+          query = urllib.parse.urlencode({"seek": pkg, "sort": "-id", "size": "100", "page": "0"})
+          status, body = get("/app/list?" + query)
+          print("APP_LIST_STATUS", status)
+          try:
+              payload = json.loads(body)
+              print(json.dumps(payload, ensure_ascii=False, indent=2)[:16000])
+          except Exception:
+              print(body[:4000])
+
+          status, body = get("/app/" + urllib.parse.quote(pkg) + "/review/waiting")
+          print("WAITING_STATUS", status)
+          try:
+              payload = json.loads(body)
+              print(json.dumps(payload, ensure_ascii=False, indent=2)[:8000])
+          except Exception:
+              print(body[:4000])
+          PY
